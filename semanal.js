@@ -54,8 +54,8 @@ const agrupar = (rs, chave) => {
   return g;
 };
 
-export function iniciarRotas() {
-  const raiz = $('aba-rotas');
+export function iniciarSemanal() {
+  const raiz = $('aba-semanal');
   if (!raiz) return;
   let linhas = [];
 

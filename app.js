@@ -9,7 +9,7 @@ import {
 import { firebaseConfig } from './firebase-config.js?v=dev';
 import { iniciarJustificativa } from './justificativa.js?v=dev';
 import { iniciarFrota } from './frota.js?v=dev';
-import { iniciarRotas } from './rotas.js?v=dev';
+import { iniciarSemanal } from './semanal.js?v=dev';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -87,7 +87,7 @@ onAuthStateChanged(auth, async (user) => {
     justificativaIniciada = true;
     iniciarJustificativa({ db, admin: ehAdmin, email: user.email });
     iniciarFrota();
-    iniciarRotas();
+    iniciarSemanal();
   }
   await carregarBase();
 });
@@ -103,7 +103,7 @@ document.querySelectorAll('.abas [role="tab"]').forEach((tab) => {
     });
     if (tab.id === 'tab-just') $('aba-just').dispatchEvent(new Event('jc-abrir'));
     else if (tab.id === 'tab-frota') $('aba-frota').dispatchEvent(new Event('ff-abrir'));
-    else if (tab.id === 'tab-rotas') $('aba-rotas').dispatchEvent(new Event('rs-abrir'));
+    else if (tab.id === 'tab-semanal') $('aba-semanal').dispatchEvent(new Event('rs-abrir'));
     else window.dash._redraw();
   });
 });
