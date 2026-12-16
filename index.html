@@ -58,6 +58,27 @@
       </div>
       <p id="susp-vazio" class="status-ok" hidden>Nenhum valor suspeito na base atual.</p>
 
+      <h2>Nomes de rota <span id="qtd-rotas" class="badge-susp">0</span></h2>
+      <p>Rotas que aparecem na planilha com nomes escritos de jeitos diferentes (acento, hífen, letra faltando, nome incompleto). Marque os nomes que são a mesma rota, escolha o nome certo e clique em <b>Padronizar</b>. O painel passa a somar tudo numa rota só, e continua valendo quando você importa uma planilha nova. Se forem rotas diferentes, clique em <b>São rotas diferentes</b>.</p>
+      <div class="fq-scroll susp-scroll">
+        <table class="fq-table">
+          <thead><tr><th class="fq-l">Nomes encontrados na planilha</th><th class="fq-l">Usar o nome</th><th></th></tr></thead>
+          <tbody id="lista-rotas"></tbody>
+        </table>
+      </div>
+      <p id="rotas-vazio" class="status-ok" hidden>Nenhum nome de rota parecido na base atual.</p>
+      <div id="sem-rota" hidden>
+        <p><b>Viagens sem rota na planilha.</b> Digite a rota e clique em Salvar.</p>
+        <div class="fq-scroll">
+          <table class="fq-table">
+            <thead><tr><th class="fq-l">Data</th><th class="fq-l">Carregamento</th><th class="fq-l">Frota</th><th class="fq-l">Transportador</th><th class="fq-l">Rota</th><th></th></tr></thead>
+            <tbody id="lista-sem-rota"></tbody>
+          </table>
+        </div>
+      </div>
+      <datalist id="nomes-rota"></datalist>
+      <p id="rotas-msg" class="status-import" role="status"></p>
+
       <h2>Correções da base</h2>
       <p>Valores que estão errados no sistema e são trocados no painel. Elas continuam valendo quando você importa uma planilha nova.</p>
       <form id="form-correcao" class="form-correcao" novalidate>
