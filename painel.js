@@ -46,6 +46,8 @@
       frete_medio: rows.length ? frete / rows.length : null,
       // km médio por viagem: só as viagens com km rodado preenchido
       km_medio: (() => { const c = rows.filter((r) => r.km_realizado > 0); return c.length ? c.reduce((t, r) => t + r.km_realizado, 0) / c.length : null; })(),
+      // média de entregas por viagem: só as viagens com entregas preenchidas
+      entregas_media: (() => { const c = rows.filter((r) => r.entregas > 0); return c.length ? c.reduce((t, r) => t + r.entregas, 0) / c.length : null; })(),
     };
   };
   const agrupa = (rows, campo) => [...d3.group(rows, (r) => r[campo])].map(([k, g]) => ({ [campo]: k, ...totais(g) }));
@@ -316,7 +318,7 @@
     const rotas = sortRows('fq-rota', agrupa(sel, 'rota'));
     trota.replaceChildren(...rotas.map((x) => {
       const tr = document.createElement('tr');
-      tr.append(td(x.rota, 'fq-l'), td(int.format(x.viagens)), td(opt(x.frete_medio, brl0)), td(x.km_medio == null ? '—' : int.format(Math.round(x.km_medio)) + ' km'), td(opt(x.r_km, brl)), td(brl0.format(x.valor_carga)), td(opt(x.pct_frete_carga, pct)), td(brl.format(x.frete_total)));
+      tr.append(td(x.rota, 'fq-l'), td(int.format(x.viagens)), td(opt(x.frete_medio, brl0)), td(x.km_medio == null ? '—' : int.format(Math.round(x.km_medio)) + ' km'), td(x.entregas_media == null ? '—' : x.entregas_media.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })), td(opt(x.r_km, brl)), td(brl0.format(x.valor_carga)), td(opt(x.pct_frete_carga, pct)), td(brl.format(x.frete_total)));
       return tr;
     }));
 
