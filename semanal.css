@@ -1,0 +1,12 @@
+/* Aba "Semanal por rota": mesmo visual da aba Frota própria (tema Vieira). */
+.fq#aba-semanal { background: #ffffff; border: 1px solid var(--vd-borda); }
+.fq#aba-semanal .fq-tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.fq .rs-mat th, .fq .rs-mat td { white-space: nowrap; }
+.fq .rs-mat td:last-child, .fq .rs-mat th:last-child { border-left: 2px solid var(--vd-barra); }
+.fq #rs-graf { min-height: 260px; }
+.fq #rs-graf .fq-tip b { color: var(--vd-verde); }
+.fq#aba-semanal .fq-tile > b { font-size: clamp(1.1rem, .9vw + .7rem, 1.5rem); }
+.fq .rs-mat th:first-child, .fq .rs-mat td:first-child { position: sticky; left: 0; z-index: 1; }
+.fq .rs-mat td:first-child { background: #ffffff; }
+.fq .rs-mat tr.fq-tot td:first-child { background: var(--vd-teal); }
+.fq .rs-mat th:first-child { background: var(--vd-verde); z-index: 2; }

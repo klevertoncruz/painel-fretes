@@ -6,6 +6,7 @@ import {
 import {
   getFirestore, doc, getDoc, getDocs, collection, writeBatch, addDoc, deleteDoc, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { iniciarSemanal } from './semanal.js?v=dev';
 import { firebaseConfig } from './firebase-config.js?v=dev';
 import { iniciarJustificativa } from './justificativa.js?v=dev';
 import { iniciarFrota } from './frota.js?v=dev';
@@ -86,6 +87,7 @@ onAuthStateChanged(auth, async (user) => {
     justificativaIniciada = true;
     iniciarJustificativa({ db, admin: ehAdmin, email: user.email });
     iniciarFrota();
+    iniciarSemanal();
   }
   await carregarBase();
 });
@@ -101,6 +103,7 @@ document.querySelectorAll('.abas [role="tab"]').forEach((tab) => {
     });
     if (tab.id === 'tab-just') $('aba-just').dispatchEvent(new Event('jc-abrir'));
     else if (tab.id === 'tab-frota') $('aba-frota').dispatchEvent(new Event('ff-abrir'));
+    else if (tab.id === 'tab-semanal') $('aba-semanal').dispatchEvent(new Event('rs-abrir'));
     else window.dash._redraw();
   });
 });
