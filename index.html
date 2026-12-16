@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="painel.css?v=dev">
   <link rel="stylesheet" href="justificativa.css?v=dev">
   <link rel="stylesheet" href="tema-vieira.css?v=dev">
+  <link rel="stylesheet" href="rotas.css?v=dev">
 </head>
 <body>
   <main id="login" class="login" hidden>
@@ -42,6 +43,7 @@
     <div class="abas" role="tablist" aria-label="Seções">
       <button type="button" role="tab" id="tab-painel" aria-selected="true" aria-controls="aba-painel">Fechamento e custos</button>
       <button type="button" role="tab" id="tab-frota" aria-selected="false" aria-controls="aba-frota">Frota própria</button>
+      <button type="button" role="tab" id="tab-rotas" aria-selected="false" aria-controls="aba-rotas">Semanal por rota</button>
       <button type="button" role="tab" id="tab-just" aria-selected="false" aria-controls="aba-just">Justificativa de custos</button>
     </div>
 
@@ -267,6 +269,72 @@
           <table class="fq-table" id="ff-tab-viag">
             <thead><tr><th class="fq-l">Data saída</th><th class="fq-l">Nº carga</th><th class="fq-l">Veículo</th><th class="fq-l">Motorista</th><th class="fq-l">Rota</th><th>Km prev.</th><th>Km rodado</th><th>Dispersão</th><th>Peso (kg)</th><th>Entregas</th><th>Pernoites</th></tr></thead>
             <tbody id="ff-viag"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </section>
+
+  <section class="fq" id="aba-rotas" role="tabpanel" aria-labelledby="tab-rotas" hidden>
+    <header class="fq-head fq-banner">
+      <div class="fq-top">
+        <div class="fq-titulo">
+          <i class="fq-logo" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M18 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M9 16h6a3 3 0 0 0 0-6h-1"/></svg></i>
+          <div>
+            <h1>Semanal <em>por rota</em></h1>
+            <p class="fq-sub">Peso médio, faturamento, custo, veículos e clientes atendidos, semana a semana (segunda a domingo)</p>
+          </div>
+        </div>
+        <button class="fq-export" id="rs-excel" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>Exportar Excel</button>
+      </div>
+      <p class="fq-take" id="rs-resumo">—</p>
+    </header>
+    <div class="fq-filtros">
+      <div class="fq-field"><label for="rs-de">Data saída de</label><input id="rs-de" type="date" min="2000-01-01" max="2099-12-31"></div>
+      <div class="fq-field"><label for="rs-ate">Data saída até</label><input id="rs-ate" type="date" min="2000-01-01" max="2099-12-31"></div>
+      <div class="fq-field"><label for="rs-rota">Rota</label><select id="rs-rota"></select></div>
+      <div class="fq-field"><label for="rs-tipo">Veículos</label><select id="rs-tipo"><option value="ag">Agregados</option><option value="ff">Frota própria</option><option value="todos">Agregados + frota própria</option></select></div>
+      <div class="fq-field"><label for="rs-ind">Indicador do gráfico e da tabela rota x semana</label><select id="rs-ind"><option value="peso_medio">Peso médio por viagem</option><option value="faturamento">Faturamento</option><option value="custo">Custo do frete</option><option value="pct_custo">% custo sobre faturamento</option><option value="veiculos">Veículos utilizados</option><option value="clientes">Clientes atendidos</option><option value="viagens">Viagens</option></select></div>
+      <div class="fq-acoes"><button id="rs-tudo" type="button">Período todo</button></div>
+    </div>
+    <div class="fq-tiles"><div class="fq-tile fq-t1"><i class="fq-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20h12l-2-11H8z"/><circle cx="12" cy="6" r="2.5"/></svg></i><span>Peso médio</span><b data-rs="peso_medio">—</b><small>Por viagem, nas viagens com peso</small></div><div class="fq-tile fq-t2"><i class="fq-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/></svg></i><span>Faturamento</span><b data-rs="faturamento">—</b><small id="rs-fat-sem">—</small></div><div class="fq-tile fq-t3"><i class="fq-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6"/></svg></i><span>Custo do frete</span><b data-rs="custo">—</b><small id="rs-custo-sem">—</small></div><div class="fq-tile fq-t4"><i class="fq-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg></i><span>Custo s/ faturamento</span><b data-rs="pct_custo">—</b><small>Frete ÷ valor da carga</small></div><div class="fq-tile fq-t5"><i class="fq-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v8H3z"/><path d="M14 10h4l3 3v2h-7z"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg></i><span>Veículos utilizados</span><b data-rs="veiculos">—</b><small id="rs-veic-sem">—</small></div><div class="fq-tile fq-t8"><i class="fq-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><path d="m9 10 2 2 4-4"/></svg></i><span>Clientes atendidos</span><b data-rs="clientes">—</b><small id="rs-cli-sem">—</small></div><div class="fq-tile fq-t6"><i class="fq-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v8H3z"/><path d="M14 10h4l3 3v2h-7z"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg></i><span>Viagens</span><b data-rs="viagens">—</b><small>Cargas no período</small></div></div>
+    <section class="fq-section">
+      <h2 id="rs-graf-tit">Por semana</h2>
+      <div class="fq-card">
+        <div class="fq-chart" id="rs-graf"></div>
+      </div>
+    </section>
+    <section class="fq-section">
+      <h2>Semana a semana</h2>
+      <div class="fq-card">
+        <p>Clientes atendidos é a soma das entregas. Veículos é a quantidade de placas diferentes. Custo é o valor total do frete (a frota própria não tem frete).</p>
+        <div class="fq-scroll">
+          <table class="fq-table" id="rs-tab-sem">
+            <thead><tr><th class="fq-l">Semana</th><th>Viagens</th><th>Veículos</th><th>Clientes</th><th>Peso (t)</th><th>Peso médio (kg)</th><th>Faturamento</th><th>Custo</th><th>% custo s/ fat.</th></tr></thead>
+            <tbody id="rs-semanas"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <section class="fq-section">
+      <h2>Rota x semana: <span id="rs-mat-tit">—</span></h2>
+      <div class="fq-card">
+        <p>Cada coluna é uma semana, pelo dia da segunda-feira. Troque o indicador no filtro acima.</p>
+        <div class="fq-scroll">
+          <table class="fq-table rs-mat" id="rs-tab-mat">
+            <thead id="rs-mat-head"></thead>
+            <tbody id="rs-mat"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <section class="fq-section">
+      <h2>Rota por rota (<span id="rs-qtd-rotas">0</span> rotas)</h2>
+      <div class="fq-card">
+        <div class="fq-scroll">
+          <table class="fq-table" id="rs-tab-det">
+            <thead><tr><th class="fq-l">Semana</th><th>Viagens</th><th>Veículos</th><th>Clientes</th><th>Peso (t)</th><th>Peso médio (kg)</th><th>Faturamento</th><th>Custo</th><th>% custo s/ fat.</th></tr></thead>
+            <tbody id="rs-det"></tbody>
           </table>
         </div>
       </div>
