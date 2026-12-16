@@ -10,6 +10,7 @@ import { iniciarSemanal } from './semanal.js?v=dev';
 import { firebaseConfig } from './firebase-config.js?v=dev';
 import { iniciarJustificativa } from './justificativa.js?v=dev';
 import { iniciarFrota } from './frota.js?v=dev';
+import { acharNomesParecidos, aplicarNomesRota } from './rotas.js?v=dev';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -151,12 +152,126 @@ async function carregarCorrecoes() {
 function aplicarEDesenhar() {
   const linhas = linhasBase.map((r) => ({ ...r }));
   for (const c of correcoes) {
+    if (c.tipo || c.conferido) continue;
     for (const r of linhas) {
-      if (!c.conferido && String(r.carregamento).trim() === String(c.carregamento).trim()) r[c.campo] = c.valor;
+      if (String(r.carregamento).trim() === String(c.carregamento).trim()) r[c.campo] = c.valor;
     }
   }
+  // nomes de rota padronizados valem para todas as viagens
+  aplicarNomesRota(linhas, new Map(correcoes.filter((c) => c.tipo === 'rota').map((c) => [c.de, c.valor])));
   window.dash._set('fretes', { status: linhas.length ? 'ok' : 'loading', data: linhas });
   desenharSuspeitos(linhas);
+  desenharRotas(linhas);
+}
+
+// ---------- nomes de rota ----------
+const celula = (t, cls) => { const td = document.createElement('td'); td.textContent = t; if (cls) td.className = cls; return td; };
+const botao = (texto, cls, fn) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = cls; b.textContent = texto;
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await fn(); await carregarCorrecoes(); } catch (e) { b.disabled = false; $('rotas-msg').textContent = mensagemErro(e); }
+  });
+  return b;
+};
+
+function desenharRotas(linhas) {
+  const separados = correcoes.filter((c) => c.tipo === 'rota_separada').map((c) => c.nomes || []);
+  const { grupos, semRota } = ehAdmin ? acharNomesParecidos(linhas, separados) : { grupos: [], semRota: [] };
+  const fmt = new Intl.NumberFormat('pt-BR');
+  $('qtd-rotas').textContent = String(grupos.length + semRota.length);
+  $('rotas-vazio').hidden = grupos.length > 0;
+  const todosNomes = [...new Set(linhas.map((r) => r.rota).filter(Boolean))].sort();
+  $('nomes-rota').replaceChildren(...todosNomes.map((n) => new Option(n)));
+
+  $('lista-rotas').replaceChildren(...grupos.map((g) => {
+    const tr = document.createElement('tr');
+    const tdNomes = document.createElement('td'); tdNomes.className = 'fq-l';
+    const box = document.createElement('div'); box.className = 'rota-nomes';
+    const marcas = [];
+    for (const x of g.nomes) {
+      const lb = document.createElement('label');
+      const ck = document.createElement('input');
+      ck.type = 'checkbox'; ck.checked = x.marcado !== false; ck.value = x.nome;
+      marcas.push(ck);
+      const nome = document.createElement('span'); nome.textContent = x.nome;
+      const info = document.createElement('small');
+      info.textContent = fmt.format(x.viagens) + (x.viagens === 1 ? ' viagem' : ' viagens') + (x.porque ? ' · ' + x.porque : ' · o mais usado');
+      if (!x.porque) nome.className = 'rota-sug';
+      lb.append(ck, nome, info);
+      box.append(lb);
+    }
+    tdNomes.append(box);
+    const tdAlvo = document.createElement('td'); tdAlvo.className = 'fq-l';
+    const alvo = document.createElement('input');
+    alvo.type = 'text'; alvo.value = g.sugerido; alvo.setAttribute('list', 'nomes-rota'); alvo.setAttribute('aria-label', 'Nome certo da rota');
+    tdAlvo.append(alvo);
+    const tdAcoes = document.createElement('td');
+    const acoes = document.createElement('div'); acoes.className = 'acoes-susp';
+    acoes.append(
+      botao('Padronizar', 'btn-primario', async () => {
+        const para = alvo.value.trim().replace(/\s+/g, ' ').toUpperCase();
+        const de = marcas.filter((m) => m.checked).map((m) => m.value).filter((n) => n !== para);
+        const fora = marcas.filter((m) => !m.checked).map((m) => m.value);
+        if (!para || (!de.length && !fora.length)) throw new Error('Marque os nomes que são a mesma rota e escreva o nome certo.');
+        const lote = writeBatch(db);
+        for (const nome of de) {
+          lote.set(doc(collection(db, 'correcoes')), {
+            tipo: 'rota', campo: 'rota', de: nome, valor: para, antes: nome,
+            motivo: 'Nome de rota padronizado.', criado_por: auth.currentUser.email, criado_em: serverTimestamp(),
+          });
+        }
+        // os nomes desmarcados ficam registrados como rotas diferentes deste grupo
+        if (fora.length) {
+          lote.set(doc(collection(db, 'correcoes')), {
+            tipo: 'rota_separada', campo: 'rota', nomes: [para, ...fora], conferido: true,
+            motivo: 'São rotas diferentes.', criado_por: auth.currentUser.email, criado_em: serverTimestamp(),
+          });
+        }
+        await lote.commit();
+        $('rotas-msg').textContent = (de.length ? de.join(', ') + ' agora aparece como ' + para + '. ' : '')
+          + (fora.length ? fora.join(', ') + ' fica como rota separada.' : '');
+      }),
+      botao('São rotas diferentes', 'btn-sec', async () => {
+        await addDoc(collection(db, 'correcoes'), {
+          tipo: 'rota_separada', campo: 'rota', nomes: g.nomes.map((x) => x.nome), conferido: true,
+          motivo: 'São rotas diferentes.', criado_por: auth.currentUser.email, criado_em: serverTimestamp(),
+        });
+      }),
+    );
+    tdAcoes.append(acoes);
+    tr.append(tdNomes, tdAlvo, tdAcoes);
+    return tr;
+  }));
+
+  $('sem-rota').hidden = !semRota.length;
+  $('lista-sem-rota').replaceChildren(...semRota.map((r) => {
+    const tr = document.createElement('tr');
+    const tdRota = document.createElement('td'); tdRota.className = 'fq-l';
+    const inp = document.createElement('input');
+    inp.type = 'text'; inp.setAttribute('list', 'nomes-rota'); inp.setAttribute('aria-label', 'Rota do carregamento ' + r.carregamento);
+    tdRota.append(inp);
+    const tdAc = document.createElement('td');
+    tdAc.append(botao('Salvar', 'btn-primario', async () => {
+      const valor = inp.value.trim().replace(/\s+/g, ' ').toUpperCase();
+      if (!valor) throw new Error('Digite a rota do carregamento ' + r.carregamento + '.');
+      await addDoc(collection(db, 'correcoes'), {
+        carregamento: String(r.carregamento).trim(), campo: 'rota', valor, antes: null,
+        motivo: 'Viagem sem rota na planilha.', criado_por: auth.currentUser.email, criado_em: serverTimestamp(),
+      });
+    }));
+    tr.append(celula(br(r.data), 'fq-l'), celula(r.carregamento, 'fq-l'), celula(r.frota, 'fq-l'), celula(r.transportador, 'fq-l'), tdRota, tdAc);
+    return tr;
+  }));
+  atualizarAviso();
+}
+
+function atualizarAviso() {
+  const n = Number($('qtd-susp').textContent || 0) + Number($('qtd-rotas').textContent || 0);
+  $('aviso-susp').hidden = !n;
+  $('aviso-susp').textContent = String(n);
+  $('aviso-susp').title = n + ' itens para conferir';
 }
 
 // ---------- valores suspeitos ----------
@@ -220,9 +335,6 @@ function desenharSuspeitos(linhas) {
   const lista = ehAdmin ? acharSuspeitos(linhas) : [];
   const fmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
   $('qtd-susp').textContent = String(lista.length);
-  $('aviso-susp').hidden = !lista.length;
-  $('aviso-susp').textContent = String(lista.length);
-  $('aviso-susp').title = lista.length + ' valores suspeitos';
   $('susp-vazio').hidden = lista.length > 0;
   $('lista-suspeitos').replaceChildren(...lista.map((s) => {
     const r = s.r;
@@ -395,8 +507,15 @@ function desenharCorrecoes() {
   $('lista-correcoes').replaceChildren(...correcoes.map((c) => {
     const tr = document.createElement('tr');
     const cel = (t, cls) => { const td = document.createElement('td'); td.textContent = t; if (cls) td.className = cls; return td; };
-    tr.append(cel(c.carregamento, 'fq-l'), cel(CAMPOS[c.campo] || c.campo, 'fq-l'), cel(c.antes == null ? '—' : fmt.format(c.antes)),
-      cel(c.conferido ? 'conferido' : fmt.format(c.valor)), cel(c.motivo || '', 'fq-wrap'));
+    const mostra = (v) => (v == null ? '—' : typeof v === 'number' ? fmt.format(v) : String(v));
+    if (c.tipo === 'rota') {
+      tr.append(cel('Todas as viagens', 'fq-l'), cel('Nome da rota', 'fq-l'), cel(c.de), cel(c.valor), cel(c.motivo || '', 'fq-wrap'));
+    } else if (c.tipo === 'rota_separada') {
+      tr.append(cel('—', 'fq-l'), cel('Nome da rota', 'fq-l'), cel((c.nomes || []).join(' / ')), cel('rotas diferentes'), cel(c.motivo || '', 'fq-wrap'));
+    } else {
+      tr.append(cel(c.carregamento, 'fq-l'), cel(CAMPOS[c.campo] || (c.campo === 'rota' ? 'Rota' : c.campo), 'fq-l'), cel(mostra(c.antes)),
+        cel(c.conferido ? 'conferido' : mostra(c.valor)), cel(c.motivo || '', 'fq-wrap'));
+    }
     const acao = document.createElement('td');
     if (ehAdmin) {
       const b = document.createElement('button');

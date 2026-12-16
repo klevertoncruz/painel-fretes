@@ -69,3 +69,10 @@ html, body { background: #EEF2EF; color: var(--vd-txt); font-family: Arial, Helv
 .fech-lote label { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .fech-lote input, .fech-lote select, .fq .fech-campo { font: inherit; font-size: .8rem; padding: 3px 6px; border: 1px solid #CBD5CF; border-radius: 6px; background: #fff; color: var(--vd-txt); }
 .fq .fech-campo { min-width: 0; }
+
+/* Correções: nomes de rota */
+.rota-nomes { display: grid; gap: 4px; }
+.rota-nomes label { display: flex; gap: 8px; align-items: baseline; font-weight: 600; }
+.rota-nomes small { color: var(--vd-cinza); font-weight: 400; }
+.rota-nomes .rota-sug { color: var(--vd-verde); }
+.correcoes td select, .correcoes td input[type="text"] { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid #CBD5CF; background: #fff; color: var(--vd-txt); min-width: 12rem; }
