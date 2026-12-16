@@ -1,4 +1,4 @@
-// Aba "Semanal por rota": por rota e por semana (segunda a domingo), peso médio, faturamento (valor da carga),
+// Aba "Semanal por rota": por rota e por semana de cada mês (segunda a domingo, cortada na virada do mês), peso médio, faturamento (valor da carga),
 // custo (valor total do frete), veículos utilizados (placas diferentes) e clientes atendidos (soma das entregas).
 
 const $ = (id) => document.getElementById(id);
@@ -10,15 +10,38 @@ const dm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pctF = (x) => (x == null || !isFinite(x) ? '—' : dec1.format(x * 100) + '%');
 
-// Segunda-feira da semana de uma data ISO (as contas em UTC evitam erro de fuso).
-const isoDia = (d) => d.toISOString().slice(0, 10);
-export function inicioSemana(iso) {
-  const d = new Date(iso + 'T00:00:00Z');
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
-  return isoDia(d);
+// Semana dentro do mês: segunda a domingo, cortada no começo e no fim do mês (a 1ª semana começa no dia 1).
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const MES3 = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const pad = (n) => String(n).padStart(2, '0');
+// Pedaços de semana com menos de 3 dias na virada do mês (ex.: sábado e domingo no dia 1) entram na semana vizinha.
+const cacheSemanas = new Map();
+function semanasDoMes(mes) {
+  if (cacheSemanas.has(mes)) return cacheSemanas.get(mes);
+  const y = +mes.slice(0, 4), m = +mes.slice(5, 7);
+  const desloc = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7; // 0 = mês começa na segunda
+  const ultimo = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const ws = [];
+  for (let ini = 1; ini <= ultimo;) {
+    const fim = Math.min(ultimo, ws.length ? ini + 6 : 7 - desloc);
+    ws.push([ini, fim]); ini = fim + 1;
+  }
+  if (ws.length > 1 && ws[0][1] - ws[0][0] + 1 < 3) { ws[1][0] = ws[0][0]; ws.shift(); }
+  const u = ws.length - 1;
+  if (u > 0 && ws[u][1] - ws[u][0] + 1 < 3) { ws[u - 1][1] = ws[u][1]; ws.pop(); }
+  cacheSemanas.set(mes, ws);
+  return ws;
 }
-const fimSemana = (seg) => { const d = new Date(seg + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 6); return isoDia(d); };
-const rotuloSemana = (seg) => `${dm(seg)} a ${dm(fimSemana(seg))}`;
+export function semanaDoMes(iso) {
+  const mes = iso.slice(0, 7), dia = +iso.slice(8, 10);
+  const ws = semanasDoMes(mes);
+  const i = ws.findIndex(([a, b]) => dia >= a && dia <= b);
+  return { chave: `${mes}-${i + 1}`, mes, n: i + 1, ini: `${mes}-${pad(ws[i][0])}`, fim: `${mes}-${pad(ws[i][1])}` };
+}
+const nomeMes = (mes) => MESES[+mes.slice(5, 7) - 1] + '/' + mes.slice(0, 4);
+const nomeMesCap = (mes) => nomeMes(mes).charAt(0).toUpperCase() + nomeMes(mes).slice(1);
+const rotuloSemana = (w) => `${w.n}ª semana · ${dm(w.ini)} a ${dm(w.fim)}`;
+const curtoSemana = (w) => `S${w.n} ${MES3[+w.mes.slice(5, 7) - 1]}`;
 const nomeRota = (r) => r.rota || '(sem rota)';
 
 // Totais de um grupo de viagens. Peso médio considera só as viagens com peso preenchido.
@@ -41,7 +64,7 @@ export function totaisRota(rs) {
 const INDICADORES = {
   peso_medio: { nome: 'Peso médio por viagem (kg)', fmt: (v) => (v == null ? '—' : int.format(v)), eixo: (v) => int.format(v) + ' kg' },
   faturamento: { nome: 'Faturamento (R$)', fmt: (v) => brl0.format(v), eixo: (v) => (v >= 1000 ? 'R$ ' + int.format(v / 1000) + ' mil' : 'R$ ' + int.format(v)) },
-  custo: { nome: 'Custo do frete (R$)', fmt: (v) => brl0.format(v), eixo: (v) => (v >= 1000 ? 'R$ ' + int.format(v / 1000) + ' mil' : 'R$ ' + int.format(v)) },
+  custo: { nome: 'Valor pago de frete (R$)', fmt: (v) => brl0.format(v), eixo: (v) => (v >= 1000 ? 'R$ ' + int.format(v / 1000) + ' mil' : 'R$ ' + int.format(v)) },
   veiculos: { nome: 'Veículos utilizados', fmt: (v) => int.format(v), eixo: (v) => int.format(v) },
   clientes: { nome: 'Clientes atendidos (entregas)', fmt: (v) => int.format(v), eixo: (v) => int.format(v) },
   viagens: { nome: 'Viagens', fmt: (v) => int.format(v), eixo: (v) => int.format(v) },
@@ -81,30 +104,30 @@ export function iniciarSemanal() {
     for (const t of ticks) { const n = probe.append('text').style('font-size', '12px').text(I.eixo(t)); left = Math.max(left, n.node().getComputedTextLength()); }
     probe.remove();
     left = Math.ceil(left) + 10;
-    const x = d3.scaleBand(rows.map((d) => d.seg), [left, W - 4]).padding(0.3);
+    const x = d3.scaleBand(rows.map((d) => d.w.chave), [left, W - 4]).padding(0.3);
     svg.append('g').selectAll('line').data(ticks).join('line').attr('x1', left).attr('x2', W - 4).attr('y1', (t) => y(t)).attr('y2', (t) => y(t)).attr('stroke', 'var(--nv-grid)');
     svg.append('g').selectAll('text').data(ticks).join('text').attr('x', left - 8).attr('y', (t) => y(t)).attr('dy', '0.32em').attr('text-anchor', 'end')
       .attr('fill', 'var(--nv-muted)').style('font-size', '12px').text(I.eixo);
     // Barra com topo arredondado e base reta, apoiada no eixo.
     const r = Math.min(4, x.bandwidth() / 2);
-    const barra = (d) => { const x0 = x(d.seg), w = x.bandwidth(), y0 = y(0), y1 = Math.min(y(d.t[ind]), y0 - 1), rr = Math.min(r, y0 - y1);
+    const barra = (d) => { const x0 = x(d.w.chave), w = x.bandwidth(), y0 = y(0), y1 = Math.min(y(d.t[ind]), y0 - 1), rr = Math.min(r, y0 - y1);
       return `M${x0},${y0}V${y1 + rr}Q${x0},${y1} ${x0 + rr},${y1}H${x0 + w - rr}Q${x0 + w},${y1} ${x0 + w},${y1 + rr}V${y0}Z`; };
     svg.append('g').selectAll('path').data(rows).join('path').attr('d', barra).attr('fill', 'var(--vd-teal, #1F7E78)');
     svg.append('line').attr('x1', left).attr('x2', W - 4).attr('y1', y(0)).attr('y2', y(0)).attr('stroke', 'var(--nv-line)');
     // Rótulo só na última semana e no maior valor, para não poluir.
     const ult = rows[rows.length - 1], maior = rows.reduce((a, b) => (b.t[ind] > a.t[ind] ? b : a));
     svg.append('g').selectAll('text').data([...new Set([ult, maior])]).join('text')
-      .attr('x', (d) => x(d.seg) + x.bandwidth() / 2).attr('y', (d) => y(d.t[ind]) - 5).attr('text-anchor', 'middle')
+      .attr('x', (d) => x(d.w.chave) + x.bandwidth() / 2).attr('y', (d) => y(d.t[ind]) - 5).attr('text-anchor', 'middle')
       .attr('fill', 'var(--vd-txt, #232323)').style('font-size', '12px').style('font-weight', '700').text((d) => I.fmt(d.t[ind]));
-    const every = Math.max(1, Math.ceil(76 / x.step()));
+    const every = Math.max(1, Math.ceil(56 / x.step()));
     svg.append('g').selectAll('text').data(rows.filter((d, i) => i % every === 0)).join('text')
-      .attr('x', (d) => x(d.seg) + x.bandwidth() / 2).attr('y', H - 10).attr('text-anchor', 'middle')
-      .attr('fill', 'var(--nv-muted)').style('font-size', '12px').text((d) => dm(d.seg));
+      .attr('x', (d) => x(d.w.chave) + x.bandwidth() / 2).attr('y', H - 10).attr('text-anchor', 'middle')
+      .attr('fill', 'var(--nv-muted)').style('font-size', '12px').text((d) => curtoSemana(d.w));
     const tip = document.createElement('div'); tip.className = 'fq-tip'; tip.hidden = true; box.append(tip);
     svg.append('g').selectAll('rect').data(rows).join('rect')
-      .attr('x', (d) => x(d.seg) - (x.step() - x.bandwidth()) / 2).attr('width', x.step()).attr('y', 0).attr('height', H - 24).attr('fill', 'transparent')
+      .attr('x', (d) => x(d.w.chave) - (x.step() - x.bandwidth()) / 2).attr('width', x.step()).attr('y', 0).attr('height', H - 24).attr('fill', 'transparent')
       .on('mousemove', (ev, d) => {
-        tip.innerHTML = `<em>Semana ${rotuloSemana(d.seg)}</em><div><b>${esc(I.fmt(d.t[ind]))}</b></div>`
+        tip.innerHTML = `<em>${d.w.n}ª semana de ${nomeMes(d.w.mes)} (${dm(d.w.ini)} a ${dm(d.w.fim)})</em><div><b>${esc(I.fmt(d.t[ind]))}</b></div>`
           + `<div>${int.format(d.t.viagens)} viagens · ${int.format(d.t.veiculos)} veículos · ${int.format(d.t.clientes)} clientes</div>`;
         tip.hidden = false;
         const [mx, my] = d3.pointer(ev, box);
@@ -127,7 +150,7 @@ export function iniciarSemanal() {
     const rs = base.filter((r) => !sel.value || nomeRota(r) === sel.value);
     const t = totaisRota(rs);
 
-    const qtdSem = new Set(rs.map((r) => inicioSemana(r.data))).size;
+    const qtdSem = new Set(rs.map((r) => semanaDoMes(r.data).chave)).size;
     const tipoTxt = { ag: 'dos agregados', ff: 'da frota própria', todos: 'de agregados e frota própria' }[$('rs-tipo').value];
     $('rs-resumo').textContent = rs.length
       ? `De ${br(de)} a ${br(ate)}${sel.value ? ', na rota ' + sel.value : ''}: ${int.format(t.viagens)} viagens ${tipoTxt} em ${int.format(qtdSem)} semanas, com ${int.format(t.veiculos)} veículos e ${int.format(t.clientes)} clientes atendidos. Peso médio de ${t.peso_medio == null ? '—' : int.format(t.peso_medio) + ' kg'} por viagem.`
@@ -143,34 +166,43 @@ export function iniciarSemanal() {
     $('rs-cli-sem').textContent = `${int.format(t.clientes / sem)} por semana`;
     $('rs-veic-sem').textContent = `Placas diferentes no período`;
 
-    // Semanas (todas as rotas escolhidas juntas)
-    const porSem = [...agrupar(rs, (r) => inicioSemana(r.data))].sort((a, b) => a[0].localeCompare(b[0])).map(([seg, vs]) => ({ seg, t: totaisRota(vs) }));
-    $('rs-graf-tit').textContent = INDICADORES[ind].nome + ' por semana' + (sel.value ? ' · ' + sel.value : ' · todas as rotas');
+    // Semanas do mês (todas as rotas escolhidas juntas)
+    const ordem = (a, b) => a.mes.localeCompare(b.mes) || a.n - b.n;
+    const porSem = [...agrupar(rs, (r) => semanaDoMes(r.data).chave)].map(([, vs]) => ({ w: semanaDoMes(vs[0].data), t: totaisRota(vs) })).sort((a, b) => ordem(a.w, b.w));
+    $('rs-graf-tit').textContent = INDICADORES[ind].nome + ' por semana do mês' + (sel.value ? ' · ' + sel.value : ' · todas as rotas');
     grafico(porSem, ind);
 
     const tdn = (v, cls = '') => `<td class="${cls}">${v}</td>`;
     const cols = (x) => tdn(int.format(x.viagens)) + tdn(int.format(x.veiculos)) + tdn(int.format(x.clientes)) + tdn(dec1.format(x.peso / 1000))
       + tdn(x.peso_medio == null ? '—' : int.format(x.peso_medio)) + tdn(brl0.format(x.faturamento)) + tdn(brl0.format(x.custo))
       + tdn(pctF(x.pct_custo));
-    $('rs-semanas').innerHTML = porSem.map((s) => `<tr>${tdn(rotuloSemana(s.seg), 'fq-l')}${cols(s.t)}</tr>`).join('')
-      + (porSem.length > 1 ? `<tr class="fq-tot">${tdn('Total', 'fq-l')}${cols(t)}</tr>` : '');
+    const meses = [...agrupar(rs, (r) => r.data.slice(0, 7))].sort((a, b) => a[0].localeCompare(b[0]));
+    $('rs-semanas').innerHTML = meses.map(([mes, vs]) => `<tr class="fq-grp"><td class="fq-l" colspan="9">${nomeMesCap(mes)}</td></tr>`
+      + porSem.filter((s) => s.w.mes === mes).map((s) => `<tr>${tdn(rotuloSemana(s.w), 'fq-l')}${cols(s.t)}</tr>`).join('')
+      + `<tr class="fq-sub">${tdn('Total ' + nomeMes(mes), 'fq-l')}${cols(totaisRota(vs))}</tr>`).join('')
+      + (meses.length > 1 ? `<tr class="fq-tot">${tdn('Total do período', 'fq-l')}${cols(t)}</tr>` : '');
 
-    // Rota x semana (indicador escolhido)
-    const semanas = porSem.map((s) => s.seg);
-    const porRota = [...agrupar(rs, nomeRota)].map(([rota, vs]) => ({ rota, vs, t: totaisRota(vs), sem: new Map([...agrupar(vs, (r) => inicioSemana(r.data))].map(([k, v]) => [k, totaisRota(v)])) }))
-      .sort((a, b) => b.t.viagens - a.t.viagens || a.rota.localeCompare(b.rota, 'pt-BR'));
-    const I = INDICADORES[ind];
-    $('rs-mat-tit').textContent = I.nome;
-    $('rs-mat-head').innerHTML = `<tr><th class="fq-l">Rota</th>${semanas.map((s) => `<th title="Semana ${rotuloSemana(s)}">${dm(s)}</th>`).join('')}<th>Período</th></tr>`;
-    $('rs-mat').innerHTML = porRota.map((x) => `<tr>${tdn(esc(x.rota), 'fq-l')}${semanas.map((s) => tdn(x.sem.has(s) ? I.fmt(x.sem.get(s)[ind]) : '—')).join('')}${tdn('<b>' + I.fmt(x.t[ind]) + '</b>')}</tr>`).join('')
-      + (porRota.length > 1 ? `<tr class="fq-tot">${tdn('Todas as rotas', 'fq-l')}${porSem.map((s) => tdn(I.fmt(s.t[ind]))).join('')}${tdn(I.fmt(t[ind]))}</tr>` : '');
-
-    // Detalhe rota a rota, semana a semana
-    $('rs-det').innerHTML = porRota.map((x) => `<tr class="fq-grp"><td class="fq-l" colspan="9">${esc(x.rota)}</td></tr>`
-      + semanas.filter((s) => x.sem.has(s)).map((s) => `<tr>${tdn(rotuloSemana(s), 'fq-l')}${cols(x.sem.get(s))}</tr>`).join('')
-      + `<tr class="fq-sub">${tdn('Subtotal ' + esc(x.rota), 'fq-l')}${cols(x.t)}</tr>`).join('')
-      + (porRota.length > 1 ? `<tr class="fq-tot">${tdn('Total geral', 'fq-l')}${cols(t)}</tr>` : '');
-    $('rs-qtd-rotas').textContent = int.format(porRota.length);
+    // Uma tabela por mês: rotas nas linhas; cada semana do mês com peso médio, faturamento, custo e viagens; total do mês no fim.
+    const grupo = (x) => x
+      ? tdn(x.peso_medio == null ? '—' : int.format(x.peso_medio), 'rs-ini') + tdn(brl0.format(x.faturamento)) + tdn(brl0.format(x.custo)) + tdn(int.format(x.viagens))
+      : tdn('—', 'rs-ini rs-vazio') + tdn('—', 'rs-vazio') + tdn('—', 'rs-vazio') + tdn('—', 'rs-vazio');
+    const sub = '<th class="rs-ini">Peso médio (kg)</th><th>Faturamento</th><th>Valor pago (frete)</th><th>Viagens</th>';
+    $('rs-meses').innerHTML = meses.slice().reverse().map(([mes, vs]) => {
+      const sems = porSem.filter((s) => s.w.mes === mes);
+      const rotasMes = [...agrupar(vs, nomeRota)].map(([rota, rv]) => ({ rota, t: totaisRota(rv), sem: new Map([...agrupar(rv, (r) => semanaDoMes(r.data).chave)].map(([k, v]) => [k, totaisRota(v)])) }))
+        .sort((a, b) => b.t.viagens - a.t.viagens || a.rota.localeCompare(b.rota, 'pt-BR'));
+      const tm = totaisRota(vs);
+      return `<h3 class="rs-mes">${nomeMesCap(mes)}</h3><div class="fq-scroll"><table class="fq-table rs-mat" data-mes="${mes}">
+        <thead><tr><th class="fq-l" rowspan="2">Rota</th>${sems.map((s) => `<th class="rs-ini rs-sem" colspan="4">${s.w.n}ª semana (${dm(s.w.ini)} a ${dm(s.w.fim)})</th>`).join('')}<th class="rs-ini rs-sem" colspan="4">Total do mês</th></tr>
+        <tr>${sems.map(() => sub).join('')}${sub}</tr></thead>
+        <tbody>${rotasMes.map((x) => `<tr>${tdn(esc(x.rota), 'fq-l')}${sems.map((s) => grupo(x.sem.get(s.w.chave))).join('')}${grupo(x.t).replace(/<td class="/g, '<td class="rs-mtot ')}</tr>`).join('')}
+        ${rotasMes.length > 1 ? `<tr class="fq-tot">${tdn('Todas as rotas', 'fq-l')}${sems.map((s) => grupo(s.t)).join('')}${grupo(tm)}</tr>` : ''}</tbody></table></div>`;
+    }).join('');
+    // A 2ª linha do cabeçalho fica presa logo abaixo da 1ª ao rolar a tabela.
+    $('rs-meses').querySelectorAll('table').forEach((tb) => {
+      const h = tb.tHead.rows[0].getBoundingClientRect().height;
+      tb.tHead.rows[1].querySelectorAll('th').forEach((th) => { th.style.top = h + 'px'; });
+    });
   };
 
   window.dash.onData(() => {
@@ -187,8 +219,10 @@ export function iniciarSemanal() {
   $('rs-excel').addEventListener('click', () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet($('rs-tab-sem'), { raw: false }), 'Por semana');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet($('rs-tab-mat'), { raw: false }), 'Rota x semana');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet($('rs-tab-det'), { raw: false }), 'Rota e semana');
+    document.querySelectorAll('#rs-meses table').forEach((tb) => {
+      const mes = tb.dataset.mes;
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.table_to_sheet(tb, { raw: false }), MES3[+mes.slice(5, 7) - 1] + '-' + mes.slice(0, 4));
+    });
     XLSX.writeFile(wb, `semanal_por_rota_${$('rs-de').value}_a_${$('rs-ate').value}.xlsx`);
   });
 }

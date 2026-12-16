@@ -1,12 +1,23 @@
 /* Aba "Semanal por rota": mesmo visual da aba Frota própria (tema Vieira). */
 .fq#aba-semanal { background: #ffffff; border: 1px solid var(--vd-borda); }
 .fq#aba-semanal .fq-tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-.fq .rs-mat th, .fq .rs-mat td { white-space: nowrap; }
-.fq .rs-mat td:last-child, .fq .rs-mat th:last-child { border-left: 2px solid var(--vd-barra); }
+.fq#aba-semanal .fq-tile > b { font-size: clamp(1.1rem, .9vw + .7rem, 1.5rem); }
 .fq #rs-graf { min-height: 260px; }
 .fq #rs-graf .fq-tip b { color: var(--vd-verde); }
-.fq#aba-semanal .fq-tile > b { font-size: clamp(1.1rem, .9vw + .7rem, 1.5rem); }
-.fq .rs-mat th:first-child, .fq .rs-mat td:first-child { position: sticky; left: 0; z-index: 1; }
-.fq .rs-mat td:first-child { background: #ffffff; }
-.fq .rs-mat tr.fq-tot td:first-child { background: var(--vd-teal); }
-.fq .rs-mat th:first-child { background: var(--vd-verde); z-index: 2; }
+
+/* Tabelas por mês */
+.fq .rs-mes { margin: 22px 0 8px; color: var(--vd-teal); font-size: 1.05rem; font-weight: 700; border-bottom: 2px solid var(--vd-laranja); padding-bottom: 4px; }
+.fq .rs-mes:first-child { margin-top: 6px; }
+.fq .rs-mat th, .fq .rs-mat td { white-space: nowrap; }
+.fq .rs-mat thead tr:first-child th { top: 0; }
+.fq .rs-mat thead tr:nth-child(2) th { font-size: .72rem; }
+.fq .rs-mat th.rs-sem { text-align: center; }
+.fq .rs-mat .rs-ini { border-left: 2px solid var(--vd-barra); }
+.fq .rs-mat th.rs-ini { border-left-color: rgba(255, 255, 255, .45); }
+.fq .rs-mat td.rs-vazio { color: #B5BDB8; }
+.fq .rs-mat td.rs-mtot { font-weight: 700; background: #EEF2EF; }
+.fq .rs-mat th.fq-l, .fq .rs-mat td.fq-l { position: sticky; left: 0; z-index: 1; }
+.fq .rs-mat td.fq-l { background: #ffffff; }
+.fq .rs-mat th.fq-l { background: var(--vd-verde); z-index: 3; }
+.fq .rs-mat tr.fq-tot td.fq-l { background: var(--vd-teal); }
+.fq #rs-meses { min-width: 0; }
