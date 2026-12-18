@@ -31,6 +31,7 @@
   const opt = (v, f) => v == null || !isFinite(v) ? '—' : f.format(v);
   const fmt = {
     frete_total: (v) => brl.format(v), valor_carga: (v) => brl.format(v), viagens: (v) => int.format(v), entregas: (v) => int.format(v), km: (v) => int.format(Math.round(v)) + ' km', pct_frete_carga: (v) => opt(v, pct),
+    pernoite_mes: (v) => opt(v, dec1),
     r_km: (v) => opt(v, brl), r_entrega: (v) => opt(v, brl), r_ton: (v) => opt(v, brl),
   };
 
@@ -231,6 +232,18 @@
     document.querySelectorAll('#indicadores b').forEach((b) => { b.classList.remove('dash-skeleton'); const f = fmt[b.dataset.k]; b.textContent = f ? f(t[b.dataset.k]) : '—'; });
     const kmFF = d3.sum(linhas.filter((r) => r.frota_propria && noPeriodo(r)), (r) => r.km_realizado || 0);
     document.getElementById('fq-km-ff').textContent = 'Agregados. Frota própria: ' + int.format(Math.round(kmFF)) + ' km';
+    // média mensal de pernoites: pernoites do período ÷ meses do calendário que o período cobre
+    const mesesSel = filtroFech ? [...new Set(sel.map((r) => r.data.slice(0, 7)))].sort() : (() => {
+      const ms = []; let [a, m] = ini.slice(0, 7).split('-').map(Number); const [af, mf] = fim.slice(0, 7).split('-').map(Number);
+      while (a < af || (a === af && m <= mf)) { ms.push(a + '-' + String(m).padStart(2, '0')); if (++m > 12) { m = 1; a++; } }
+      return ms;
+    })();
+    const nomeMes = (am) => ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+am.slice(5, 7) - 1] + '/' + am.slice(2, 4);
+    const bPern = document.querySelector('#indicadores b[data-k="pernoite_mes"]');
+    bPern.textContent = mesesSel.length ? dec1.format(t.pernoites / mesesSel.length) : '—';
+    document.getElementById('fq-pern-mes').textContent = mesesSel.length
+      ? `${int.format(t.pernoites)} pernoites em ${mesesSel.length} ${mesesSel.length === 1 ? 'mês' : 'meses'} (${nomeMes(mesesSel[0])}${mesesSel.length > 1 ? ' a ' + nomeMes(mesesSel[mesesSel.length - 1]) : ''})`
+      : 'Pernoites ÷ meses do período';
     document.getElementById('fq-ff').textContent = int.format(linhas.filter((r) => r.frota_propria && noPeriodo(r)).length);
 
     // fechamento detalhado por agregado
