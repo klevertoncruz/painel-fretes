@@ -239,6 +239,10 @@
       return ms;
     })();
     const nomeMes = (am) => ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+am.slice(5, 7) - 1] + '/' + am.slice(2, 4);
+    // percentual de viagens com pernoite: viagens com pelo menos 1 pernoite ÷ viagens
+    const comPern = sel.filter((r) => (r.pernoites || 0) > 0).length;
+    document.querySelector('#indicadores b[data-k="pct_pernoite"]').textContent = sel.length ? pct.format(comPern / sel.length) : '—';
+    document.getElementById('fq-pern-pct').textContent = `${int.format(comPern)} de ${int.format(sel.length)} viagens com pernoite`;
     const bPern = document.querySelector('#indicadores b[data-k="pernoite_mes"]');
     bPern.textContent = mesesSel.length ? dec1.format(t.pernoites / mesesSel.length) : '—';
     document.getElementById('fq-pern-mes').textContent = mesesSel.length
