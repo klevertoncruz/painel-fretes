@@ -39,3 +39,10 @@ A aba "Justificativa de custos" monta a prestação de contas do mês (orçado x
 indicadores da operação, evolução mensal, transportadores, justificativa e ações). Os números do orçamento
 ficam em `justificativas/{AAAA-MM}` no Firestore (só administradores gravam; atualize as regras com `firestore.rules`).
 "Apresentar" abre os slides em tela cheia; "Baixar PowerPoint" gera o .pptx no navegador (PptxGenJS 3.12.0 em `vendor/`, licença MIT).
+
+## Fechamento da quinzena
+
+A aba usa a mesma planilha importada. A 1ª quinzena vai do dia 20 do mês anterior ao dia 04 e a 2ª do dia 05 ao dia 19;
+viagem com mês e quinzena marcados na aba "Fechamento e custos" segue a marcação. A conferência é por veículo e a nota por fornecedor.
+"Fechar e salvar" guarda uma cópia das viagens e valores em `fechamentos/qz_*`, que não muda com novas importações.
+Os valores do fornecedor pago por diária, pernoite e km ficam em `fechamentos/cfg_regra`, fora do código.
