@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="justificativa.css?v=dev">
   <link rel="stylesheet" href="tema-vieira.css?v=dev">
   <link rel="stylesheet" href="semanal.css?v=dev">
+  <link rel="stylesheet" href="quinzena.css?v=dev">
 </head>
 <body>
   <main id="login" class="login" hidden>
@@ -43,6 +44,7 @@
     </nav>
     <div class="abas" role="tablist" aria-label="Seções">
       <button type="button" role="tab" id="tab-painel" aria-selected="true" aria-controls="aba-painel">Fechamento e custos</button>
+      <button type="button" role="tab" id="tab-quinz" aria-selected="false" aria-controls="aba-quinz">Fechamento da quinzena</button>
       <button type="button" role="tab" id="tab-frota" aria-selected="false" aria-controls="aba-frota">Frota própria</button>
       <button type="button" role="tab" id="tab-semanal" aria-selected="false" aria-controls="aba-semanal">Semanal por rota</button>
       <button type="button" role="tab" id="tab-just" aria-selected="false" aria-controls="aba-just">Justificativa de custos</button>
@@ -254,6 +256,39 @@
     </div>
   </section>
 </div>
+
+  <section class="fq" id="aba-quinz" role="tabpanel" aria-labelledby="tab-quinz" hidden>
+    <header class="fq-head fq-banner">
+      <div class="fq-top">
+        <div><h1>Fechamento <em>da quinzena</em></h1><p class="fq-sub" id="qz-periodo">—</p></div>
+        <button class="fq-export" id="qz-excel" type="button">Baixar controle em Excel</button>
+      </div>
+    </header>
+    <div class="fq-filtros">
+      <div class="fq-field"><label for="qz-mes">Mês</label><input id="qz-mes" type="month"></div>
+      <div class="fq-field"><label for="qz-q">Quinzena</label><select id="qz-q"><option value="1">1ª (dia 20 a 04)</option><option value="2">2ª (dia 05 a 19)</option></select></div>
+    </div>
+    <div class="fq-tiles"><div class="fq-tile fq-t1"><span>A pagar</span><b data-qz="pagar">—</b><small>Todos os fornecedores</small></div><div class="fq-tile "><span>Valor das notas</span><b data-qz="nota">—</b><small>Sem a nota Agroindustrial</small></div><div class="fq-tile "><span>Descontos</span><b data-qz="desc">—</b><small>Nesta quinzena</small></div><div class="fq-tile "><span>Veículos conferidos</span><b data-qz="conf">—</b><small>Com OK do agregado</small></div><div class="fq-tile "><span>Notas lançadas</span><b data-qz="notas">—</b><small>Uma por fornecedor</small></div><div class="fq-tile "><span>Fechados</span><b data-qz="fech">—</b><small>Fornecedores salvos</small></div></div>
+    <p id="qz-msg" class="status-ok" role="status"></p>
+    <section class="fq-section">
+      <h2>Fornecedores</h2>
+      <div class="fq-card">
+        <p>Clique no fornecedor para ver as viagens de cada veículo, enviar a conferência e fechar.</p>
+        <div class="fq-scroll" id="qz-tab"><table class="fq-table">
+          <thead><tr><th class="fq-l">Fornecedor</th><th>Veículos</th><th>Viagens</th><th>Frete</th><th>Somado na nota</th><th>Descontos</th><th>A pagar</th><th class="fq-l">Nº da nota</th><th class="fq-l">Observação</th><th class="fq-l">Situação</th></tr></thead>
+          <tbody id="qz-lista"></tbody>
+        </table></div>
+      </div>
+      <div class="fq-card" id="qz-detalhe" hidden></div>
+    </section>
+    <section class="fq-section">
+      <h2>Fechamentos salvos</h2>
+      <div class="fq-card"><div class="fq-scroll"><table class="fq-table">
+        <thead><tr><th class="fq-l">Quinzena</th><th>Fornecedores</th><th>Com nota</th><th>A pagar</th><th></th></tr></thead><tbody id="qz-salvos"></tbody>
+      </table></div></div>
+    </section>
+    <details class="fq-card qz-regras so-admin" hidden><summary>Fornecedor pago por diária, pernoite e km</summary><form id="qz-regra" class="form-correcao" novalidate></form></details>
+  </section>
 
   <section class="fq" id="aba-frota" role="tabpanel" aria-labelledby="tab-frota" hidden>
     <header class="fq-head fq-banner">

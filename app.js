@@ -10,6 +10,7 @@ import { iniciarSemanal } from './semanal.js?v=dev';
 import { firebaseConfig } from './firebase-config.js?v=dev';
 import { iniciarJustificativa } from './justificativa.js?v=dev';
 import { iniciarFrota } from './frota.js?v=dev';
+import { iniciarQuinzena } from './quinzena.js?v=dev';
 import { acharNomesParecidos, aplicarNomesRota } from './rotas.js?v=dev';
 
 const app = initializeApp(firebaseConfig);
@@ -89,6 +90,7 @@ onAuthStateChanged(auth, async (user) => {
     iniciarJustificativa({ db, admin: ehAdmin, email: user.email });
     iniciarFrota();
     iniciarSemanal();
+    iniciarQuinzena({ db, admin: ehAdmin, email: user.email, marcas: () => marcas, marcaViagem: (x) => marcas.get(chaveViagem(x)) });
   }
   await carregarBase();
 });
@@ -104,6 +106,7 @@ document.querySelectorAll('.abas [role="tab"]').forEach((tab) => {
     });
     if (tab.id === 'tab-just') $('aba-just').dispatchEvent(new Event('jc-abrir'));
     else if (tab.id === 'tab-frota') $('aba-frota').dispatchEvent(new Event('ff-abrir'));
+    else if (tab.id === 'tab-quinz') $('aba-quinz').dispatchEvent(new Event('qz-abrir'));
     else if (tab.id === 'tab-semanal') $('aba-semanal').dispatchEvent(new Event('rs-abrir'));
     else window.dash._redraw();
   });

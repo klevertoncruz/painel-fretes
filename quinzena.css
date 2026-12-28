@@ -1,0 +1,38 @@
+/* Aba "Fechamento da quinzena" */
+.fq#aba-quinz { background: #fff; border: 1px solid var(--vd-borda); }
+.qz-in { font: inherit; font-size: .85rem; padding: 6px 8px; border: 1px solid #CBD5CF; border-radius: 8px; background: #fff; color: var(--vd-txt); min-width: 9rem; max-width: 100%; }
+.qz-in:disabled { background: transparent; border-color: transparent; color: var(--vd-txt); opacity: 1; }
+.qz-nf { min-width: 0; width: 6rem; }
+.qz-nome { all: unset; cursor: pointer; font-weight: 700; color: var(--vd-teal); text-decoration: underline; text-underline-offset: 3px; }
+.qz-nome:focus-visible { outline: 2px solid var(--vd-teal); outline-offset: 2px; }
+.fq #qz-tab { max-height: none; }
+.fq .fq-table tbody tr.qz-verde td { background: #CFE8D2; }
+.fq .fq-table tbody tr.qz-aberto td { box-shadow: inset 0 -2px 0 var(--vd-laranja); }
+.fq .fq-table td small.fq-warn { color: #b0530c; white-space: normal; }
+.qz-sit { color: var(--vd-cinza); }
+.qz-sit.ok { color: var(--vd-verde); font-weight: 700; }
+.fq #qz-detalhe { gap: 18px; scroll-margin-top: 12px; }
+.qz-veic { display: grid; gap: 8px; min-width: 0; }
+.qz-veic + .qz-veic { border-top: 1px solid var(--vd-borda); padding-top: 16px; }
+.qz-veic header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.qz-veic h4, .qz-pe h4 { margin: 0; font-size: 1rem; color: var(--vd-verde); }
+.qz-veic header small { color: var(--vd-cinza); }
+.qz-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.qz-acoes button { padding: 6px 12px; font-size: .85rem; }
+.fq .qz-veic p.fq-warn { color: #b0530c; }
+.qz-pe { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; border-top: 1px solid var(--vd-borda); padding-top: 16px; }
+@media (max-width: 800px) { .qz-pe { grid-template-columns: minmax(0, 1fr); } }
+.qz-pe section { display: grid; gap: 10px; align-content: start; }
+.qz-pe ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.qz-pe li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: .9rem; }
+.qz-pe li span { flex: 1; }
+.qz-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.qz-form label { display: grid; gap: 4px; font-size: .8rem; font-weight: 700; }
+.qz-form .qz-motivo { flex: 1 1 12rem; }
+.qz-pe dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin: 0; align-items: center; }
+.qz-pe dd { margin: 0; text-align: right; }
+.qz-g { font-weight: 700; font-size: 1.1rem; color: var(--vd-verde); border-top: 2px solid var(--vd-laranja); padding-top: 8px; align-self: stretch; }
+.qz-regras summary { cursor: pointer; font-weight: 700; color: var(--vd-teal); }
+.qz-regras form { margin-top: 14px; }
+.fq#aba-quinz .fq-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 700px) { .fq#aba-quinz .fq-tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); } }
