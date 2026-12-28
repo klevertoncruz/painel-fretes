@@ -3,6 +3,7 @@
 // Tudo fica na coleção "fechamentos" do Firestore, com prefixo no nome do documento:
 //   qz_{mês}_{1|2}_{fornecedor}  fechamento do fornecedor na quinzena
 //   desc_{id}                    desconto parcelado (uma parcela por mês)
+//   cfg_fixa                     veículos pagos só por diária fixa, sem km
 //   cfg_regra                    fornecedor pago por diária + pernoite + km e os valores dele
 import { doc, setDoc, deleteDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
@@ -29,8 +30,18 @@ export function ultimaEncerrada(hoje) {
   return a.q === '2' ? { mes: a.mes, q: '1' } : { mes: somaMes(a.mes, -1), q: '2' };
 }
 
-export const ehAgro = (r) => /^\d{5}$/.test(String(r.carregamento ?? '').trim());
+// Agro: carga com 5 dígitos ou lançada com o nome "AGRO" no lugar do número
+export const ehAgro = (r) => /^\d{5}$|AGRO/i.test(String(r.carregamento ?? '').trim());
+// Identidade da carga para achar repetição. Cargas da Agro usam o mesmo nome em viagens diferentes,
+// então nelas só é a mesma viagem se o dia e a rota também forem iguais.
+export const idCarga = (r) => {
+  const c = String(r.carregamento ?? '').trim();
+  if (!c) return null;
+  return ehAgro(r) || !/\d/.test(c) ? [c, r.frota, r.data, r.rota].join('|') : c + '|' + r.frota;
+};
 
+// Veículos pagos só por diária fixa: valem estes até alguém salvar outra lista na aba.
+export const FIXA_INICIAL = 'SE AG 85, SE AG 87, SE AG 88, SE AG 102, SE AG 125, SE AG 152, SE AG 159, SE AG 206';
 const lista = (s) => String(s ?? '').split(',').map(chaveTexto).filter(Boolean);
 export function seguemRegra(regra, fornecedor) {
   return !!(regra && regra.fornecedor && regra.km && regra.diaria && chaveTexto(regra.fornecedor) === chaveTexto(fornecedor));
@@ -57,7 +68,7 @@ export function parcelaNaQuinzena(d, mes, q) {
 export function avisosViagens(viagens, pagas = new Map()) {
   const porCarga = new Map(), porDia = new Map(), av = new Map();
   const mais = (m, k) => m.set(k, (m.get(k) || 0) + 1);
-  const kc = (r) => (r.carregamento ? r.carregamento + '|' + r.frota : null);
+  const kc = idCarga;
   const kd = (r) => [r.frota, r.data, r.rota].join('|');
   for (const r of viagens) { if (kc(r)) mais(porCarga, kc(r)); mais(porDia, kd(r)); }
   for (const r of viagens) {
@@ -66,27 +77,28 @@ export function avisosViagens(viagens, pagas = new Map()) {
     else if (porDia.get(kd(r)) > 1) a.push('mesmo dia e rota: pode ser repetida');
     if (kc(r) && pagas.has(kc(r))) a.push('já paga em ' + pagas.get(kc(r)));
     if (!r.valor) a.push('sem valor de frete');
-    if (r.km_realizado == null) a.push('sem km rodado');
+    if (r.km_realizado == null && !r.fixa) a.push('sem km rodado');
     av.set(r, a);
   }
   return av;
 }
 
 // Monta os fornecedores da quinzena, com os veículos e os totais.
-export function montarFornecedores(linhas, { mes, q, regra, docs = new Map(), descontos = [], marca = () => null, pagas = () => new Map() }) {
+export function montarFornecedores(linhas, { mes, q, regra, fixas = '', docs = new Map(), descontos = [], marca = () => null, pagas = () => new Map() }) {
   const { de, ate } = periodo(mes, q);
-  const g = new Map();
+  const g = new Map(), setFixa = new Set(lista(fixas));
   for (const r0 of linhas) {
     if (r0.frota_propria || !r0.data) continue;
     const m = marca(r0);
     const naQ = m && m.mes && m.quinzena ? m.mes === mes && m.quinzena[0] === q : r0.data >= de && r0.data <= ate;
     if (!naQ) continue;
     const reg = seguemRegra(regra, r0.transportador);
-    const partes = reg ? valorRegra(r0, regra) : null;
+    const fixa = setFixa.has(chaveTexto(r0.frota));
+    const partes = reg && !fixa ? valorRegra(r0, regra) : null;
     const r = {
       data: r0.data, carregamento: String(r0.carregamento || ''), frota: r0.frota, motorista: r0.motorista, rota: r0.rota,
       km_realizado: r0.km_realizado ?? null, pernoites: r0.pernoites || 0, painel: r0.frete_total ?? 0,
-      partes, valor: cent(partes ? partes.total : r0.frete_total || 0), observacao: r0.observacao || null, agro: reg && ehAgro(r0),
+      partes, valor: cent(partes ? partes.total : r0.frete_total || 0), observacao: r0.observacao || null, agro: reg && ehAgro(r0), fixa,
     };
     if (!g.has(r0.transportador)) g.set(r0.transportador, []);
     g.get(r0.transportador).push(r);
@@ -112,7 +124,7 @@ function totalizar(nome, viagens, d, regra, descs, mes, q, parcelasFoto) {
   const porF = new Map();
   for (const v of vs) { if (!porF.has(v.frota)) porF.set(v.frota, []); porF.get(v.frota).push(v); }
   const veiculos = [...porF].map(([frota, xs]) => ({
-    frota, viagens: xs, motoristas: [...new Set(xs.map((v) => v.motorista).filter(Boolean))].join(', '),
+    frota, viagens: xs, fixa: xs.some((v) => v.fixa), motoristas: [...new Set(xs.map((v) => v.motorista).filter(Boolean))].join(', '),
     km: soma(xs, (v) => v.km_realizado), pernoites: soma(xs, (v) => v.pernoites), valor: soma(xs, (v) => v.valor), painel: soma(xs, (v) => v.painel),
     diaria: soma(xs, (v) => v.partes && v.partes.diaria), vpern: soma(xs, (v) => v.partes && v.partes.pernoite), vkm: soma(xs, (v) => v.partes && v.partes.km),
     conf: (d.conf || {})[chaveTexto(frota)] || {},
@@ -158,6 +170,7 @@ export function iniciarQuinzena({ db, admin, email, marcas, marcaViagem }) {
   const mes = () => $('qz-mes').value, q = () => $('qz-q').value;
   const idDoc = (nome) => ['qz', mes(), q(), chaveTexto(nome)].join('_');
   const regra = () => marcas().get('cfg_regra') || null;
+  const fixas = () => (marcas().get('cfg_fixa') || { veiculos: FIXA_INICIAL }).veiculos;
   const docsPor = (fn) => [...marcas()].filter(([k, d]) => fn(k, d)).map(([k, d]) => ({ id: k, ...d }));
   const ini = ultimaEncerrada(new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10));
   $('qz-mes').value = ini.mes; $('qz-q').value = ini.q;
@@ -181,9 +194,9 @@ export function iniciarQuinzena({ db, admin, email, marcas, marcaViagem }) {
     const docs = new Map(docsPor((k, d) => d.tipo === 'qz' && d.mes === mes() && d.q === q()).map((d) => [chaveTexto(d.fornecedor), d]));
     const pagas = new Map();
     for (const d of docsPor((k, x) => x.tipo === 'qz' && x.foto && !(x.mes === mes() && x.q === q()))) {
-      for (const v of d.foto.viagens) if (v.carregamento) pagas.set(v.carregamento + '|' + v.frota, d.q + 'ª ' + d.mes.slice(5) + '/' + d.mes.slice(0, 4));
+      for (const v of d.foto.viagens) if (idCarga(v)) pagas.set(idCarga(v), d.q + 'ª ' + d.mes.slice(5) + '/' + d.mes.slice(0, 4));
     }
-    fs = montarFornecedores(linhas, { mes: mes(), q: q(), regra: regra(), docs, descontos: docsPor((k, d) => d.tipo === 'desc'), marca: marcaViagem, pagas: () => pagas });
+    fs = montarFornecedores(linhas, { mes: mes(), q: q(), regra: regra(), fixas: fixas(), docs, descontos: docsPor((k, d) => d.tipo === 'desc'), marca: marcaViagem, pagas: () => pagas });
   }
   const pend = (f) => {
     const p = [];
@@ -236,15 +249,15 @@ export function iniciarQuinzena({ db, admin, email, marcas, marcaViagem }) {
     const veic = f.veiculos.map((v, i) => {
       const linhasV = v.viagens.map((x) => {
         const av = f.avisos.get(x) || [];
-        return `<tr><td class="fq-l">${br(x.data)}</td><td class="fq-l">${esc(x.carregamento || '—')}${x.agro ? '<small>Agro</small>' : ''}</td><td class="fq-l">${esc(x.rota)}${av.length ? `<small class="fq-warn">${esc(av.join(' · '))}</small>` : ''}</td><td>${x.km_realizado == null ? '—' : N(x.km_realizado)}</td><td>${x.pernoites || '—'}</td>${f.regra && x.partes ? `<td>${R(x.partes.diaria)}</td><td>${R(x.partes.pernoite)}</td><td>${R(x.partes.km)}</td>` : ''}<td>${R(x.valor)}</td></tr>`;
+        return `<tr><td class="fq-l">${br(x.data)}</td><td class="fq-l">${esc(x.carregamento || '—')}${x.agro ? '<small>Agro</small>' : ''}</td><td class="fq-l">${esc(x.rota)}${av.length ? `<small class="fq-warn">${esc(av.join(' · '))}</small>` : ''}</td>${v.fixa ? '' : `<td>${x.km_realizado == null ? '—' : N(x.km_realizado)}</td>`}<td>${x.pernoites || '—'}</td>${f.regra && !v.fixa && x.partes ? `<td>${R(x.partes.diaria)}</td><td>${R(x.partes.pernoite)}</td><td>${R(x.partes.km)}</td>` : ''}<td>${R(x.valor)}</td></tr>`;
       }).join('');
       const dif = cent(v.valor - v.painel);
-      return `<article class="qz-veic"><header><div><h4>${esc(v.frota)}</h4><small>${esc(v.motoristas)}</small></div>
+      return `<article class="qz-veic"><header><div><h4>${esc(v.frota)}${v.fixa ? ' <span class="qz-tag">Diária fixa</span>' : ''}</h4><small>${esc(v.motoristas)}</small></div>
         <div class="qz-acoes"><select class="qz-in" data-sit="${i}" aria-label="Situação da conferência de ${esc(v.frota)}"${pode ? '' : ' disabled'}>${SITUACOES.map(([a, b]) => `<option value="${a}"${(v.conf.s || '') === a ? ' selected' : ''}>${b}</option>`).join('')}</select>
         <button type="button" class="btn-primario" data-img="${i}">Copiar imagem</button><button type="button" class="btn-sec" data-baixar="${i}">Baixar</button><button type="button" class="btn-sec" data-txt="${i}">Copiar texto</button></div></header>
-        <div class="fq-scroll"><table class="fq-table"><thead><tr><th class="fq-l">Saída</th><th class="fq-l">Nº carga</th><th class="fq-l">Rota</th><th>Km</th><th>Pernoites</th>${f.regra ? '<th>Diária</th><th>R$ pernoite</th><th>R$ km</th>' : ''}<th>Valor</th></tr></thead><tbody>${linhasV}
-        <tr class="fq-sub"><td class="fq-l" colspan="3">${v.viagens.length} ${v.viagens.length === 1 ? 'viagem' : 'viagens'}</td><td>${N(v.km)}</td><td>${v.pernoites || '—'}</td>${f.regra ? `<td>${R(v.diaria)}</td><td>${R(v.vpern)}</td><td>${R(v.vkm)}</td>` : ''}<td>${R(v.valor)}</td></tr></tbody></table></div>
-        ${f.regra && Math.abs(dif) >= 1 ? `<p class="fq-warn">No painel de frota este veículo soma ${R(v.painel)}: diferença de ${R(dif)} para a regra.</p>` : ''}</article>`;
+        <div class="fq-scroll"><table class="fq-table"><thead><tr><th class="fq-l">Saída</th><th class="fq-l">Nº carga</th><th class="fq-l">Rota</th>${v.fixa ? '' : '<th>Km</th>'}<th>Pernoites</th>${f.regra && !v.fixa ? '<th>Diária</th><th>R$ pernoite</th><th>R$ km</th>' : ''}<th>${v.fixa ? 'Diária' : 'Valor'}</th></tr></thead><tbody>${linhasV}
+        <tr class="fq-sub"><td class="fq-l" colspan="3">${v.viagens.length} ${v.viagens.length === 1 ? 'viagem' : 'viagens'}</td>${v.fixa ? '' : `<td>${N(v.km)}</td>`}<td>${v.pernoites || '—'}</td>${f.regra && !v.fixa ? `<td>${R(v.diaria)}</td><td>${R(v.vpern)}</td><td>${R(v.vkm)}</td>` : ''}<td>${R(v.valor)}</td></tr></tbody></table></div>
+        ${f.regra && !v.fixa && Math.abs(dif) >= 1 ? `<p class="fq-warn">No painel de frota este veículo soma ${R(v.painel)}: diferença de ${R(dif)} para a regra.</p>` : ''}</article>`;
     }).join('');
     const aj = [
       ...f.ajustes.map((a, i) => `<li><span>${a.tipo === 'nota' ? 'Somado na nota' : 'Desconto'}: ${esc(a.motivo)}</span><b>${a.tipo === 'nota' ? '+' : '−'}${R(a.valor)}</b>${pode ? `<button type="button" class="btn-link" data-tirar="${i}">Tirar</button>` : ''}</li>`),
@@ -269,7 +282,8 @@ export function iniciarQuinzena({ db, admin, email, marcas, marcaViagem }) {
 
   // ---------- imagem e texto para o WhatsApp ----------
   function imagem(f, v) {
-    const cols = [['Saída', 0, 'l'], ['Nº carga', 130, 'l'], ['Rota', 250, 'l'], ['Km', 640, 'r'], ['Pernoites', 760, 'r'], ['Valor', 920, 'r']];
+    const cols = [['Saída', 0, 'l'], ['Nº carga', 130, 'l'], ['Rota', 250, 'l'], ['Km', 640, 'r'], ['Pernoites', 760, 'r'], [v.fixa ? 'Diária' : 'Valor', 920, 'r']];
+    const semKm = (vals) => (v.fixa ? vals.map((z, i) => (i === 3 ? '' : z)) : vals);
     const H = 40, y0 = 190, W = 980, alt = y0 + H * (v.viagens.length + 2) + 80, c = document.createElement('canvas');
     c.width = W * 2; c.height = alt * 2;
     const x = c.getContext('2d'); x.scale(2, 2);
@@ -278,7 +292,7 @@ export function iniciarQuinzena({ db, admin, email, marcas, marcaViagem }) {
     x.fillStyle = '#225B18'; x.fillRect(0, 0, W, 78); x.fillStyle = '#F4842D'; x.fillRect(0, 78, W, 4);
     t('Conferência de fretes', 30, 34, 'left', 'bold 24px Arial', '#fff'); t($('qz-periodo').textContent, 30, 62, 'left', '17px Arial', '#fff');
     t(v.frota, 30, 122, 'left', 'bold 24px Arial', '#225B18'); t(v.motoristas || f.nome, 30, 150, 'left', '17px Arial', '#555', 900);
-    const cel = (vals, y, fonte, cor) => cols.forEach(([, px, a], i) => t(vals[i], 30 + px, y + 26, a === 'r' ? 'right' : 'left', fonte, cor, i === 2 ? 330 : 0));
+    const cel = (vals0, y, fonte, cor, vals = semKm(vals0)) => cols.forEach(([, px, a], i) => t(vals[i], 30 + px, y + 26, a === 'r' ? 'right' : 'left', fonte, cor, i === 2 ? (v.fixa ? 400 : 330) : 0));
     x.fillStyle = '#225B18'; x.fillRect(20, y0 - 20, W - 40, H); cel(cols.map((k) => k[0]), y0 - 20, 'bold 17px Arial', '#fff');
     v.viagens.forEach((r, i) => {
       const y = y0 - 20 + H * (i + 1);
@@ -294,8 +308,8 @@ export function iniciarQuinzena({ db, admin, email, marcas, marcaViagem }) {
     return new Blob([Uint8Array.from(bin, (ch) => ch.charCodeAt(0))], { type: 'image/png' });
   }
   const texto = (v) => [`*Conferência de fretes: ${v.frota}*`, $('qz-periodo').textContent, '',
-    ...v.viagens.map((r) => `${br(r.data).slice(0, 5)} · ${r.rota}${r.carregamento ? ' · carga ' + r.carregamento : ''}${r.km_realizado == null ? '' : ' · ' + N(r.km_realizado) + ' km'}${r.pernoites ? ' · ' + r.pernoites + ' pernoite(s)' : ''} · ${R(r.valor)}`),
-    '', `*Total: ${v.viagens.length} viagens · ${N(v.km)} km · ${R(v.valor)}*`, '', 'Confira e responda OK ou informe a divergência.'].join('\n');
+    ...v.viagens.map((r) => `${br(r.data).slice(0, 5)} · ${r.rota}${r.carregamento ? ' · carga ' + r.carregamento : ''}${v.fixa || r.km_realizado == null ? '' : ' · ' + N(r.km_realizado) + ' km'}${r.pernoites ? ' · ' + r.pernoites + ' pernoite(s)' : ''} · ${R(r.valor)}`),
+    '', `*Total: ${v.viagens.length} viagens${v.fixa ? '' : ' · ' + N(v.km) + ' km'} · ${R(v.valor)}*`, '', 'Confira e responda OK ou informe a divergência.'].join('\n');
   function baixar(blob, nome) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -401,6 +415,13 @@ export function iniciarQuinzena({ db, admin, email, marcas, marcaViagem }) {
     if (await gravar('cfg_regra', o)) desenhar();
   });
 
+  const formF = $('qz-fixa');
+  const encherFixa = () => { formF.elements.veiculos.value = fixas(); };
+  formF.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (await gravar('cfg_fixa', { tipo: 'cfg', veiculos: formF.elements.veiculos.value.trim() })) desenhar();
+  });
+
   // ---------- Excel no formato do controle ----------
   $('qz-excel').addEventListener('click', async () => {
     const bt = $('qz-excel'); bt.disabled = true;
@@ -443,9 +464,9 @@ export function iniciarQuinzena({ db, admin, email, marcas, marcaViagem }) {
     const r1 = ws.addRow(['Agregados', '', '', '', '', '', '', outros.length ? { formula: `SUM(H${a}:H${z})`, result: to } : 0]); pinta(r1, 'FF225B18', 'FFFFFFFF', 10); r1.getCell(8).numFmt = RS;
     const r2 = ws.addRow(['Geral ' + titulo.toLowerCase(), '', '', '', '', '', '', { formula: [`H${r1.number}`, ...subt.map((s) => s[0])].join('+'), result: cent(to + soma(subt, (s) => s[1])) }]); pinta(r2, 'FFFFD966', 'FF000000', 10); r2.getCell(8).numFmt = RS;
     const wv = wb.addWorksheet('Viagens');
-    wv.columns = [28, 12, 12, 12, 28, 30, 10, 10, 14, 10].map((width) => ({ width }));
-    pinta(wv.addRow(['Fornecedor', 'Frota', 'Saída', 'Nº carga', 'Motorista', 'Rota', 'Km', 'Pernoites', 'Valor', 'Agro']), 'FF225B18', 'FFFFFFFF', 10);
-    for (const f of fs) for (const v of f.viagens) { const r = wv.addRow([f.nome, v.frota, br(v.data), v.carregamento, v.motorista, v.rota, v.km_realizado, v.pernoites, v.valor, v.agro ? 'sim' : '']); r.getCell(9).numFmt = RS; }
+    wv.columns = [28, 12, 12, 12, 28, 30, 10, 10, 14, 10, 14].map((width) => ({ width }));
+    pinta(wv.addRow(['Fornecedor', 'Frota', 'Saída', 'Nº carga', 'Motorista', 'Rota', 'Km', 'Pernoites', 'Valor', 'Agro', 'Pagamento']), 'FF225B18', 'FFFFFFFF', 11);
+    for (const f of fs) for (const v of f.viagens) { const r = wv.addRow([f.nome, v.frota, br(v.data), v.carregamento, v.motorista, v.rota, v.fixa ? null : v.km_realizado, v.pernoites, v.valor, v.agro ? 'sim' : '', v.fixa ? 'Diária fixa' : '']); r.getCell(9).numFmt = RS; }
     wv.views = [{ state: 'frozen', ySplit: 1 }];
     return wb.xlsx.writeBuffer();
   }
@@ -454,7 +475,7 @@ export function iniciarQuinzena({ db, admin, email, marcas, marcaViagem }) {
     const d = window.dash.data('fretes');
     if (d.status !== 'ok') return;
     linhas = d.data;
-    if (!raiz.hidden) { desenhar(); encherRegra(); }
+    if (!raiz.hidden) { desenhar(); encherRegra(); encherFixa(); }
   });
-  raiz.addEventListener('qz-abrir', () => { desenhar(); encherRegra(); });
+  raiz.addEventListener('qz-abrir', () => { desenhar(); encherRegra(); encherFixa(); });
 }
